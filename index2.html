@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ Thống Kho & Lịch Sử Nội Bộ</title>
+    <style>
+        :root { --primary: #3498db; --success: #27ae60; --danger: #e74c3c; --warning: #f1c40f; --dark: #2c3e50; --gray: #95a5a6; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; margin: 0; padding: 20px; }
+        .container { max-width: 1200px; margin: auto; }
+        .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        
+        /* Forms */
+        #login-screen { max-width: 400px; margin: 100px auto; text-align: center; }
+        .input-group { margin-bottom: 15px; text-align: left; }
+        input, select { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box; }
+        
+        button { cursor: pointer; border: none; padding: 10px 20px; border-radius: 5px; font-weight: bold; color: white; transition: 0.3s; }
+        .btn-blue { background: var(--primary); }
+        .btn-green { background: var(--success); }
+        .btn-red { background: var(--danger); }
+        .btn-gray { background: var(--gray); }
+        button:hover { opacity: 0.8; }
+
+        /* Dashboard */
+        .nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; background: var(--dark); color: white; padding: 10px 20px; border-radius: 8px; }
+        .tabs { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; }
+        
+        .prod-card { background: white; border-radius: 8px; overflow: hidden; border: 1px solid #eee; transition: 0.3s; }
+        .prod-img { width: 100%; height: 180px; object-fit: cover; background: #eee; }
+        .prod-info { padding: 15px; }
+        
+        .hidden { display: none !important; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9em; }
+        th, td { padding: 12px; border-bottom: 1px solid #eee; text-align: left; }
+        th { background: #f8f9fa; }
+        
+        /* Badges cho Lịch sử */
+        .badge { padding: 4px 8px; border-radius: 4px; color: white; font-size: 11px; font-weight: bold; }
+        .bg-in { background: var(--success); }
+        .bg-out { background: var(--danger); }
+
+        #img-preview { max-width: 150px; margin-top: 10px; border: 1px dashed #ccc; border-radius: 5px; display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="login-screen" class="card">
+        <h2>🔑 Đăng Nhập Hệ Thống</h2>
+        <div class="input-group"><input type="text" id="user-input" placeholder="Tài khoản"></div>
+        <div class="input-group"><input type="password" id="pass-input" placeholder="Mật khẩu"></div>
+        <button class="btn-blue" onclick="handleLogin()" style="width: 100%">Đăng Nhập</button>
+    </div>
+
+    <div id="main-screen" class="hidden">
+        <div class="nav">
+            <span id="welcome-user">Chào mừng</span>
+            <button class="btn-red" onclick="handleLogout()">Đăng xuất</button>
+        </div>
+
+        <div class="tabs">
+            <button class="btn-blue" onclick="showSection('inventory')">📦 Kho hàng</button>
+            <button class="btn-green admin-only" onclick="showSection('import')">➕ Nhập hàng</button>
+            <button class="btn-blue admin-only" onclick="showSection('confirm')">🔔 Duyệt (<span id="pending-count">0</span>)</button>
+            <button class="btn-gray" onclick="showSection('history')">📜 Lịch sử</button>
+            <button class="btn-red admin-only" onclick="showSection('users')">👥 Tài khoản</button>
+            <button class="btn-blue" onclick="showSection('profile')">⚙️ Cài đặt</button>
+        </div>
+
+        <div id="sec-inventory" class="section">
+            <div class="card">
+                <input type="text" id="search-input" placeholder="🔍 Tìm kiếm sản phẩm..." onkeyup="renderAll()">
+            </div>
+            <div class="grid" id="product-grid"></div>
+        </div>
+
+        <div id="sec-import" class="section hidden">
+            <div class="card">
+                <h3>Thêm Sản Phẩm Mới</h3>
+                <div class="input-group"><label>Tên sản phẩm:</label><input type="text" id="in-name"></div>
+                <div class="input-group"><label>Giá bán:</label><input type="number" id="in-price"></div>
+                <div class="input-group"><label>Số lượng:</label><input type="number" id="in-qty"></div>
+                <div class="input-group">
+                    <label>Hình ảnh (JPG/PNG):</label>
+                    <input type="file" id="in-img-file" accept="image/*">
+                    <img id="img-preview">
+                </div>
+                <button class="btn-green" onclick="addProduct()">Lưu vào kho</button>
+            </div>
+        </div>
+
+        <div id="sec-confirm" class="section hidden">
+            <div class="card">
+                <h3>Yêu Cầu Chờ Duyệt</h3>
+                <table>
+                    <thead><tr><th>Sản phẩm</th><th>SL</th><th>Người gửi</th><th>Thao tác</th></tr></thead>
+                    <tbody id="pending-table"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="sec-history" class="section hidden">
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <h3>Lịch Sử Nhập/Xuất Kho</h3>
+                    <button class="btn-red admin-only" onclick="clearHistory()" style="font-size: 12px;">Xóa toàn bộ lịch sử</button>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Thời gian</th>
+                            <th>Loại</th>
+                            <th>Sản phẩm</th>
+                            <th>Số lượng</th>
+                            <th>Người thực hiện</th>
+                        </tr>
+                    </thead>
+                    <tbody id="history-table-body"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="sec-users" class="section hidden">
+            <div class="card">
+                <h3>Tạo Tài Khoản</h3>
+                <div class="input-group"><input type="text" id="new-user" placeholder="Tên đăng nhập"></div>
+                <div class="input-group"><input type="password" id="new-pass" placeholder="Mật khẩu"></div>
+                <div class="input-group">
+                    <select id="new-role">
+                        <option value="staff">Nhân viên (Staff)</option>
+                        <option value="admin">Quản trị (Admin)</option>
+                    </select>
+                </div>
+                <button class="btn-green" onclick="registerUser()">Tạo tài khoản</button>
+            </div>
+            <div class="card">
+                <h3>Danh Sách Tài Khoản</h3>
+                <table>
+                    <thead><tr><th>Username</th><th>Quyền</th><th>Thao tác</th></tr></thead>
+                    <tbody id="user-table-body"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="sec-profile" class="section hidden">
+            <div class="card" style="max-width: 400px;">
+                <h3>Đổi Mật Khẩu</h3>
+                <div class="input-group"><label>Mật khẩu cũ:</label><input type="password" id="old-pass"></div>
+                <div class="input-group"><label>Mật khẩu mới:</label><input type="password" id="new-password"></div>
+                <div class="input-group"><label>Xác nhận:</label><input type="password" id="confirm-new-pass"></div>
+                <button class="btn-blue" onclick="changePassword()">Cập nhật</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let users = JSON.parse(localStorage.getItem('pro_users')) || [
+        { username: 'admin', pass: '123', role: 'admin' },
+        { username: 'nv1', pass: '123', role: 'staff' }
+    ];
+    let products = JSON.parse(localStorage.getItem('pro_products')) || [];
+    let pendingOrders = JSON.parse(localStorage.getItem('pro_pending')) || [];
+    // Khởi tạo mảng lịch sử từ localStorage
+    let historyLogs = JSON.parse(localStorage.getItem('pro_history')) || [];
+    let currentUser = null;
+
+    // HIỂN THỊ ẢNH XEM TRƯỚC
+    document.getElementById('in-img-file').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const preview = document.getElementById('img-preview');
+                preview.src = ev.target.result;
+                preview.style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        }
+    });
+
+    function handleLogin() {
+        const u = document.getElementById('user-input').value;
+        const p = document.getElementById('pass-input').value;
+        const found = users.find(x => x.username === u && x.pass === p);
+        if (found) {
+            currentUser = found;
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('main-screen').classList.remove('hidden');
+            document.getElementById('welcome-user').innerText = `Tài khoản: ${found.username.toUpperCase()} (${found.role})`;
+            document.querySelectorAll
